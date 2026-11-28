@@ -53,6 +53,24 @@ can be picked.
 
 Both teams can tap at exactly the same moment on a touch screen.
 
+### Two devices (e.g. a laptop and a phone)
+
+Each team plays on its own device, anywhere with internet:
+
+1. On the first device, choose **🌐 Two devices** in setup, set both team
+   names and classes, and tap **Create a room**. This device plays the first
+   (orange) team.
+2. A 5-letter **room code** and a **QR code** appear.
+3. On the second device, scan the QR code, or open the game and tap
+   **Join a game** and type the code. It plays the second (blue) team.
+4. When it says the other device has joined, tap **Start the game**.
+
+Each device shows only its own team's question and keypad. The rope, scores
+and timer stay in sync on both. Either device can pause. If one device loses
+its connection, the game pauses and a banner says so; it can carry on once
+the device is back. The first device runs the timer and decides the winner,
+so both screens always agree.
+
 During the game you can **pause**, turn **sound** on or off, and switch
 between **light and dark** themes. At the end, each team sees how many it got
 right, its best streak and the difficulty it reached.
@@ -133,4 +151,11 @@ needed.
 - The only external request is the "Baloo 2" font from Google Fonts. Offline,
   the game falls back to a system font and works the same.
 - Respects the device's reduced-motion setting.
-- Nothing is saved or sent anywhere: no tracking, no accounts.
+- One-device play needs no network and sends nothing anywhere.
+- Two-device play uses [Supabase Realtime](https://supabase.com/docs/guides/realtime)
+  *broadcast* channels (project `wgsvduftpubnfyyehsxm`) to pass small game
+  messages between the two devices. No database, no accounts, nothing is
+  stored. The key in `index.html` is Supabase's *publishable* key, which is
+  designed to be public. The Supabase and QR-code libraries load from
+  jsDelivr; if they can't load, one-device play still works.
+- No tracking and no accounts.

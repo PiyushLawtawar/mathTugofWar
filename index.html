@@ -33,6 +33,7 @@
 html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;height:100%;background:var(--sky);color:var(--ink);font-family:"Baloo 2","Trebuchet MS","Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation;overflow:hidden}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+[hidden]{display:none!important}
 button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 
 /* ---------- game ---------- */
@@ -134,6 +135,30 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
   .pad{padding:0 10px 10px}
   .answer{margin:6px 10px}
 }
+/* ---------- two-device (online) play ---------- */
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mode{background:var(--key);border-radius:18px;padding:10px 14px;text-align:left;border:3px solid transparent;font-size:16px;color:var(--ink-soft);line-height:1.3}
+.mode b{display:block;color:var(--ink);font-size:19px}
+.mode[aria-pressed="true"]{border-color:var(--good);background:var(--card)}
+.linkbtn{display:block;margin:14px auto 0;font-weight:700;color:var(--b);text-decoration:underline;font-size:19px}
+.go:disabled{opacity:.45;cursor:not-allowed}
+.code{font-size:clamp(40px,9vw,72px);font-weight:800;letter-spacing:.14em;background:var(--key);border-radius:18px;padding:0 .35em 0 .5em;display:inline-block;margin-top:4px}
+.qr{display:inline-block;background:#fff;padding:10px;border-radius:16px;margin:10px 0 0}
+.qr svg{display:block;width:180px;height:180px}
+.status{font-weight:700;font-size:19px;margin-top:10px;color:var(--ink-soft)}
+.status.ok{color:var(--good)} .status.err{color:var(--bad)}
+.codein{font:inherit;font-size:44px;font-weight:800;letter-spacing:.18em;text-align:center;text-transform:uppercase;width:100%;padding:4px;border-radius:16px;border:3px solid var(--line);background:var(--key);color:var(--ink);user-select:text}
+.banner{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;transform:translateX(-50%);background:var(--bad);color:#fff;font-weight:800;font-size:18px;border-radius:999px;padding:4px 20px;z-index:40;display:none;max-width:92vw;text-align:center}
+.banner.show{display:block}
+.online-A #teamB,.online-B #teamA{display:none}
+.online-A #game{grid-template-columns:minmax(260px,1fr) minmax(320px,1.6fr);grid-template-areas:"a arena"}
+.online-B #game{grid-template-columns:minmax(320px,1.6fr) minmax(260px,1fr);grid-template-areas:"arena b"}
+@media (max-width:900px){
+  .online-A #game,.online-B #game{grid-template-columns:1fr;grid-template-rows:auto 1fr;grid-template-areas:"arena" "a"}
+  .online-B #game{grid-template-areas:"arena" "b"}
+}
+@media (max-width:600px){ .modes{grid-template-columns:1fr} }
+
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -174,6 +199,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
       <button class="chip" id="pauseBtn">⏸ Pause</button>
       <button class="chip" id="soundBtn" aria-pressed="true">🔊 Sound</button>
       <button class="chip" id="themeBtn">🌓 Theme</button>
+      <span class="chip" id="netChip" hidden></span>
     </div>
   </section>
 
@@ -211,6 +237,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
       </div>
     </div>
 
+    <div class="row"><div class="lbl">Play on</div><div class="modes" id="modes">
+      <button class="mode" data-v="local" aria-pressed="true"><b>📱 One device</b>Both teams share this screen.</button>
+      <button class="mode" data-v="online" aria-pressed="false"><b>🌐 Two devices</b>Each team uses its own phone, tablet or laptop. This device plays the first team.</button>
+    </div></div>
+
     <div class="row"><div class="lbl">Practise</div><div class="opts" id="topics"></div></div>
     <div class="row"><div class="lbl">Game time</div><div class="opts" id="times">
       <button class="opt" data-v="60">1 min</button>
@@ -218,10 +249,33 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
       <button class="opt" data-v="120">2 min</button>
       <button class="opt" data-v="180">3 min</button>
     </div></div>
-    <label class="toggle"><input type="checkbox" id="f2fBox"> Face-to-face (tablet flat on a table, players sit opposite each other)</label>
+    <label class="toggle" id="f2fRow"><input type="checkbox" id="f2fBox"> Face-to-face (tablet flat on a table, players sit opposite each other)</label>
     <button class="go" id="startBtn">▶ Start the game</button>
+    <button class="linkbtn" id="joinLink">Got a room code from another device? Join a game →</button>
   </div>
 </div>
+
+<!-- two-device lobby (host and guest) -->
+<div class="overlay" id="lobby" role="dialog" aria-labelledby="lobbyTitle"><div class="sheet" style="text-align:center;max-width:560px">
+  <h2 id="lobbyTitle">Your room is ready</h2>
+  <p id="lobbyText">On the other device, open this page and tap <b>Join a game</b>, or scan the QR code.</p>
+  <div class="code" id="lobbyCode">·····</div>
+  <div><div class="qr" id="lobbyQr" hidden></div></div>
+  <div class="status" id="lobbyStatus" aria-live="polite"></div>
+  <button class="go" id="lobbyStart" disabled>▶ Start the game</button>
+  <button class="go alt" id="lobbyCancel">Cancel</button>
+</div></div>
+
+<div class="overlay" id="join" role="dialog" aria-labelledby="joinTitle"><div class="sheet" style="text-align:center;max-width:480px">
+  <h2 id="joinTitle">Join a game</h2>
+  <p>Type the room code shown on the other device.</p>
+  <input class="codein" id="joinCode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
+  <div class="status" id="joinStatus" aria-live="polite"></div>
+  <button class="go" id="joinBtn">Join</button>
+  <button class="go alt" id="joinCancel">Back</button>
+</div></div>
+
+<div class="banner" id="netBanner" role="status"></div>
 
 <div class="overlay" id="countdown"><div class="count" id="countNum">3</div></div>
 
@@ -244,6 +298,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 
 <canvas id="confetti"></canvas>
 
+<!-- Two-device play: Supabase Realtime (messages only, no database) + QR codes.
+     If these fail to load (offline), one-device play still works. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
 <script>
 (() => {
   const WIN = 6, STEP = 40;
@@ -279,7 +337,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
   };
   const TOPIC_LABEL = {'all':'⭐ Everything for the class','+':'+ Add','−':'− Subtract','×':'× Multiply','÷':'÷ Divide','?':'? Missing number'};
 
-  const cfg = { classA:2, classB:2, topic:'all', time:90 };
+  const cfg = { classA:2, classB:2, topic:'all', time:90, mode:'local' };
 
   function makeProblem(cls, t, prev){
     const topics = CURRICULUM[cls].topics, keys = Object.keys(topics);
@@ -359,6 +417,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
 
   function press(t,k){
     if(!state||!state.live) return;
+    if(net.mode!=='local' && t!==net.me) return;
     const T=state[t];
     if(T.lock) return;
     if(k==='del'){ T.input=T.input.slice(0,-1); renderTeam(t); return; }
@@ -375,21 +434,34 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
       const power = T.streak%3===0;
       if(power && T.tier<2){ T.tier++; }
       const pull = power?2:1;
-      T.score+=pull; state.pos += t==='A'?-pull:pull;
+      T.score+=pull;
       ans.classList.add('good'); ans.textContent=`${T.input} ✓`;
       power ? (callout(`${T.name}: power pull! 💪`), chord([660,830,990])) : chord([660,880]);
-      tug(t); renderBoard();
-      if(Math.abs(state.pos)>=WIN){ finish(state.pos<0?'A':'B','line'); return; }
+      if(net.mode==='guest'){
+        // the host is the referee: it moves the rope and echoes the new position back
+        send({type:'pull',team:t,pull,stats:statsOf(T)}); tug(t); renderBoard();
+      } else if(movePull(t,pull)) return;
       setTimeout(()=>{ T.p=makeProblem(T.cls,T.tier,T.p); T.input=''; T.lock=false; renderTeam(t); },450);
     } else {
       T.streak=0; T.miss++;
       if(T.miss>=2 && T.tier>0){ T.tier--; T.miss=0; }
+      if(net.mode==='guest') send({type:'stats',stats:statsOf(T)});
       ans.classList.add('bad'); ans.textContent=`${T.input} ✗`;
       el.classList.remove('wrong'); void el.offsetWidth; el.classList.add('wrong');
       tone(160,.22,'sawtooth',.06);
       setTimeout(()=>{ el.classList.remove('wrong'); T.input=''; T.lock=false; renderTeam(t); },550);
     }
   }
+
+  /* Move the rope (one-device play, or the host in two-device play). Returns true if the game ended. */
+  function movePull(t,pull){
+    state.pos += t==='A'?-pull:pull;
+    tug(t); renderBoard();
+    if(net.mode==='host') sendState(t);
+    if(Math.abs(state.pos)>=WIN){ finish(state.pos<0?'A':'B','line'); return true; }
+    return false;
+  }
+  const statsOf = T => ({right:T.right,tries:T.tries,best:T.best,tier:T.tier,score:T.score});
 
   function tug(t){ const g=$(`#pull${t}`); g.classList.remove('tug'); requestAnimationFrame(()=>requestAnimationFrame(()=>g.classList.add('tug'))); }
   let calloutT;
@@ -426,18 +498,22 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
   }
   function startCountdown(){
     newState();
-    ['setup','result','paused'].forEach(id=>$('#'+id).classList.remove('open'));
+    document.body.classList.toggle('online-A', net.mode!=='local' && net.me==='A');
+    document.body.classList.toggle('online-B', net.mode!=='local' && net.me==='B');
+    if(net.mode!=='local') document.body.classList.remove('f2f');
+    ['setup','result','paused','lobby','join'].forEach(id=>$('#'+id).classList.remove('open'));
     const ov=$('#countdown'), num=$('#countNum'); ov.classList.add('open');
     let n=3;
     const show=()=>{ num.textContent=n>0?n:'Pull!'; num.style.animation='none'; void num.offsetWidth; num.style.animation=''; tone(n>0?440:880,.18,'square',.05); };
     show();
     const id=setInterval(()=>{ n--; if(n<0){ clearInterval(id); ov.classList.remove('open'); go(); } else show(); },800);
   }
-  function go(){ state.live=true; renderClock(); tick(); }
+  function go(){ state.live=true; renderClock(); if(net.mode!=='guest') tick(); }
   function tick(){
     clearInterval(timerId);
     timerId=setInterval(()=>{
       state.left--; renderClock();
+      if(net.mode==='host') sendState();
       if(state.left<=5&&state.left>0) tone(700,.08,'square',.04);
       if(state.left<=0){ clearInterval(timerId);
         const w=state.pos<0?'A':state.pos>0?'B':(state.A.score>state.B.score?'A':state.B.score>state.A.score?'B':null);
@@ -445,6 +521,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
     },1000);
   }
   function finish(w,how){
+    if(net.mode==='guest') return;               // only the referee decides the result
+    state.live=false; clearInterval(timerId); renderClock();
+    if(net.mode==='host'){
+      if(net.remote) Object.assign(state.B, net.remote);
+      send({type:'finish',w,how,A:statsOf(state.A),B:statsOf(state.B),pos:state.pos});
+    }
+    showResult(w,how);
+  }
+  function showResult(w,how){
     state.live=false; clearInterval(timerId); renderClock();
     const title=$('#winTitle'), sub=$('#winSub');
     if(w){
@@ -456,15 +541,26 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
     } else { title.textContent='It’s a draw!'; title.style.color='var(--ink)'; sub.textContent='Both teams pulled equally hard. Rematch?'; chord([523,659]); }
     const line=T=>`${T.right} right out of ${T.tries}<br>Best streak: ${T.best} 🔥<br>Reached: ${'★'.repeat(T.tier+1)}${'☆'.repeat(2-T.tier)}`;
     $('#statA').innerHTML=line(state.A); $('#statB').innerHTML=line(state.B);
+    const guest = net.mode==='guest';
+    $('#againBtn').hidden = guest;
+    $('#settingsBtn').textContent = guest ? 'Leave the room' : 'Change settings';
+    $('#winSub').textContent += guest ? ' Waiting for the other device to start a rematch…' : '';
     setTimeout(()=>$('#result').classList.add('open'), how==='line'?800:200);
   }
 
-  $('#startBtn').onclick=()=>{ initAudio(); startCountdown(); };
-  $('#againBtn').onclick=startCountdown;
-  const toSetup=()=>{ clearInterval(timerId); if(state) state.live=false; ['result','paused'].forEach(id=>$('#'+id).classList.remove('open')); $('#setup').classList.add('open'); };
-  $('#settingsBtn').onclick=toSetup; $('#quitBtn').onclick=toSetup;
-  $('#pauseBtn').onclick=()=>{ if(!state||!state.live) return; state.live=false; clearInterval(timerId); $('#paused').classList.add('open'); };
-  $('#resumeBtn').onclick=()=>{ $('#paused').classList.remove('open'); go(); };
+  $('#startBtn').onclick=()=>{ initAudio(); cfg.mode==='online' ? createRoom() : startCountdown(); };
+  $('#againBtn').onclick=()=>{ net.mode==='host' ? hostStart() : startCountdown(); };
+  const toSetup=()=>{ clearInterval(timerId); if(state) state.live=false; ['result','paused','lobby','join'].forEach(id=>$('#'+id).classList.remove('open')); document.body.classList.remove('online-A','online-B'); $('#setup').classList.add('open'); };
+  const settingsOrLeave=()=>{
+    if(net.mode==='guest'){ leaveRoom(); return; }
+    if(net.mode==='host'){ send({type:'lobby'}); clearInterval(timerId); if(state) state.live=false; ['result','paused'].forEach(id=>$('#'+id).classList.remove('open')); document.body.classList.remove('online-A','online-B'); showHostLobby(); return; }
+    toSetup();
+  };
+  $('#settingsBtn').onclick=settingsOrLeave; $('#quitBtn').onclick=settingsOrLeave;
+  const doPause=()=>{ if(!state||!state.live) return; state.live=false; clearInterval(timerId); $('#paused').classList.add('open'); };
+  const doResume=()=>{ if(!$('#paused').classList.contains('open')) return; $('#paused').classList.remove('open'); go(); };
+  $('#pauseBtn').onclick=()=>{ if(!state||!state.live) return; doPause(); send({type:'pause'}); };
+  $('#resumeBtn').onclick=()=>{ if(net.mode!=='local' && !net.peer){ banner('Waiting for the other device to reconnect…'); return; } doResume(); send({type:'resume'}); };
   $('#soundBtn').onclick=e=>{ soundOn=!soundOn; e.currentTarget.textContent=soundOn?'🔊 Sound':'🔇 Muted'; e.currentTarget.setAttribute('aria-pressed',soundOn); };
   $('#themeBtn').onclick=()=>{ const root=document.documentElement;
     const dark=root.dataset.theme?root.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
@@ -473,10 +569,184 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
   // Laptop play: Team 1 uses the number row, Team 2 uses the numpad (or a USB number pad)
   document.addEventListener('keydown',e=>{
     if(!state||!state.live||e.target.tagName==='INPUT') return;
-    const t=e.code.startsWith('Numpad')?'B':'A';
+    const t=net.mode!=='local' ? net.me : (e.code.startsWith('Numpad')?'B':'A');
     if(/^[0-9]$/.test(e.key)) press(t,e.key);
     else if(e.key==='Backspace'||e.key==='Delete') press(t,'del');
   });
+
+  /* ---------- two-device play (Supabase Realtime broadcast) ----------
+     One device is the host (team A, the referee: timer, rope, result); the
+     other joins with a room code as team B. Devices only exchange small
+     messages in a channel named after the room code; nothing is stored. */
+  const SUPA_URL='https://wgsvduftpubnfyyehsxm.supabase.co';
+  const SUPA_KEY='sb_publishable_2nVX7PZoIBIF0xH0-zbWHg_m2BY94Z0';   // publishable key: safe in a web page
+  const CODE_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';                   // no 0/O, 1/I/L mix-ups
+  const net={mode:'local',me:null,code:null,client:null,ch:null,peer:false,remote:null,helloTimer:null,phase:'lobby'};
+
+  function send(payload){ if(net.ch) net.ch.send({type:'broadcast',event:'msg',payload}); }
+  function sendState(by){ send({type:'state',pos:state.pos,a:state.A.score,b:state.B.score,left:state.left,by}); }
+  const cfgPayload=()=>({nA:$('#nA').value,nB:$('#nB').value,classA:cfg.classA,classB:cfg.classB,topic:cfg.topic,time:cfg.time});
+  function applyCfg(c){ $('#nA').value=c.nA; $('#nB').value=c.nB; Object.assign(cfg,{classA:c.classA,classB:c.classB,topic:c.topic,time:c.time}); syncSetup(); }
+
+  let bannerT;
+  function banner(txt,ms){ const b=$('#netBanner'); clearTimeout(bannerT); if(!txt){ b.classList.remove('show'); return; } b.textContent=txt; b.classList.add('show'); if(ms) bannerT=setTimeout(()=>b.classList.remove('show'),ms); }
+  function chip(){ const c=$('#netChip'); c.hidden=net.mode==='local'; c.textContent=`${net.peer?'🟢':'🟠'} Room ${net.code||''}`; }
+
+  async function connect(code,me){
+    if(!window.supabase) throw new Error('library');
+    net.client = net.client || window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+    net.code=code; net.me=me;
+    const ch=net.client.channel('mtow-'+code,{config:{broadcast:{self:false},presence:{key:me}}});
+    ch.on('broadcast',{event:'msg'},({payload})=>onMsg(payload));
+    ch.on('presence',{event:'sync'},()=>{ const st=ch.presenceState(), other=me==='A'?'B':'A'; setPeer(!!(st[other]&&st[other].length)); });
+    net.ch=ch;
+    await new Promise((res,rej)=>{
+      const to=setTimeout(()=>rej(new Error('timeout')),10000);
+      ch.subscribe(async status=>{
+        if(status==='SUBSCRIBED'){ clearTimeout(to); await ch.track({team:me}); res(); }
+        else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){ clearTimeout(to); rej(new Error(status)); }
+      });
+    });
+  }
+  function disconnect(){
+    clearTimeout(net.helloTimer);
+    if(net.ch&&net.client) net.client.removeChannel(net.ch);
+    Object.assign(net,{mode:'local',me:null,code:null,ch:null,peer:false,remote:null});
+    document.body.classList.remove('online-A','online-B'); banner(); chip();
+  }
+
+  function setPeer(here){
+    if(here===net.peer) return;
+    net.peer=here; chip();
+    const other = net.me==='A' ? 'B' : 'A';
+    if(here){
+      banner();
+      if(net.mode==='host'){ send({type:'config',cfg:cfgPayload(),phase:net.phase}); if(state&&net.phase==='game') sendState(); }
+      if($('#lobby').classList.contains('open')) (net.mode==='host'?showHostLobby:showGuestLobby)();
+    } else if(net.mode!=='local'){
+      if(state&&state.live) doPause();
+      if(net.phase==='game') banner('📡 The other device lost connection. Waiting for it to come back…');
+      if($('#lobby').classList.contains('open')) (net.mode==='host'?showHostLobby:showGuestLobby)();
+    }
+    void other;
+  }
+
+  function onMsg(m){
+    switch(m.type){
+      case 'hello': if(net.mode==='host') send({type:'config',cfg:cfgPayload(),phase:net.phase}); break;
+      case 'config':
+        if(net.mode!=='guest') break;
+        clearTimeout(net.helloTimer); applyCfg(m.cfg); net.peer=true; chip();
+        if(m.phase==='lobby' || !state || !state.live){ $('#join').classList.remove('open'); $('#setup').classList.remove('open'); showGuestLobby(); }
+        break;
+      case 'start': if(net.mode==='guest'){ applyCfg(m.cfg); net.phase='game'; banner(); startCountdown(); } break;
+      case 'state':
+        if(net.mode!=='guest'||!state) break;
+        state.pos=m.pos; state.A.score=m.a; state.B.score=m.b; state.left=m.left;
+        renderBoard(); renderClock(); if(m.by && m.by!==net.me) tug(m.by);
+        break;
+      case 'pull':
+        if(net.mode!=='host'||!state||!state.live) break;
+        state[m.team].score+=m.pull; net.remote=m.stats; movePull(m.team,m.pull); break;
+      case 'stats': if(net.mode==='host') net.remote=m.stats; break;
+      case 'pause': doPause(); break;
+      case 'resume': doResume(); break;
+      case 'finish':
+        if(net.mode!=='guest'||!state) break;
+        Object.assign(state.A,m.A); Object.assign(state.B,m.B); state.pos=m.pos; renderBoard(); showResult(m.w,m.how); break;
+      case 'lobby':
+        if(net.mode!=='guest') break;
+        clearInterval(timerId); if(state) state.live=false; net.phase='lobby';
+        ['result','paused'].forEach(id=>$('#'+id).classList.remove('open')); document.body.classList.remove('online-B'); showGuestLobby(); break;
+      case 'bye':
+        net.peer=false; chip();
+        if(state&&state.live) doPause();
+        banner(net.mode==='host' ? '👋 The other device left the room.' : '👋 The host closed the room.', 6000);
+        if(net.mode==='guest'){ disconnect(); toSetup(); }
+        else if($('#lobby').classList.contains('open')) showHostLobby();
+        break;
+    }
+  }
+
+  function makeCode(){ let c=''; for(let i=0;i<5;i++) c+=CODE_CHARS[r(0,CODE_CHARS.length-1)]; return c; }
+  function roomLink(code){ return `${location.origin}${location.pathname}?room=${code}`; }
+
+  async function createRoom(){
+    $('#setup').classList.remove('open');
+    if(net.mode==='host' && net.ch){ send({type:'config',cfg:cfgPayload(),phase:'lobby'}); showHostLobby(); return; }
+    const st=$('#lobbyStatus'); $('#lobby').classList.add('open');
+    $('#lobbyTitle').textContent='Creating your room…'; $('#lobbyCode').textContent='·····'; $('#lobbyQr').hidden=true;
+    $('#lobbyStart').hidden=false; $('#lobbyStart').disabled=true; st.className='status'; st.textContent='Connecting…';
+    try{ await connect(makeCode(),'A'); net.mode='host'; net.phase='lobby'; chip(); showHostLobby(); }
+    catch(e){ disconnect(); $('#lobbyTitle').textContent='Couldn’t create a room'; st.className='status err';
+      st.textContent='Couldn’t reach the online server. Check the internet connection, or play on one device.'; }
+  }
+  function showHostLobby(){
+    net.phase='lobby';
+    $('#lobby').classList.add('open');
+    $('#lobbyTitle').textContent='Your room is ready';
+    $('#lobbyText').innerHTML='On the other device, open this page and tap <b>Join a game</b>, then type this code. Or just scan the QR code.';
+    $('#lobbyCode').textContent=net.code;
+    const qr=$('#lobbyQr');
+    if(window.qrcode){ const q=qrcode(0,'M'); q.addData(roomLink(net.code)); q.make(); qr.innerHTML=q.createSvgTag({cellSize:5,margin:0,scalable:true}); qr.hidden=false; }
+    const st=$('#lobbyStatus'), bName=$('#nB').value.trim()||'Team 2', aName=$('#nA').value.trim()||'Team 1';
+    if(net.peer){ st.className='status ok'; st.textContent=`✅ The other device has joined as ${bName}!`; }
+    else { st.className='status'; st.textContent=`Waiting for ${bName} to join… (this device plays ${aName})`; }
+    $('#lobbyStart').hidden=false; $('#lobbyStart').disabled=!net.peer;
+    $('#lobbyCancel').textContent='Close the room';
+  }
+  function showGuestLobby(){
+    net.phase='lobby';
+    $('#lobby').classList.add('open');
+    $('#lobbyTitle').textContent='You’re in! 🎉';
+    const bName=$('#nB').value.trim()||'Team 2';
+    $('#lobbyText').innerHTML=`You are <b>${bName.replace(/[<>&]/g,'')}</b> (Class ${cfg.classB}). Get your fingers ready: the other device will start the game.`;
+    $('#lobbyCode').textContent=net.code; $('#lobbyQr').hidden=true;
+    const st=$('#lobbyStatus');
+    st.className = net.peer ? 'status ok' : 'status err';
+    st.textContent = net.peer ? 'Connected. Waiting for the start…' : 'The other device seems to be away…';
+    $('#lobbyStart').hidden=true; $('#lobbyCancel').textContent='Leave the room';
+  }
+  function hostStart(){ if(!net.peer){ banner('Waiting for the other device to join…',3000); return; } net.phase='game'; send({type:'start',cfg:cfgPayload()}); startCountdown(); }
+  function leaveRoom(){ send({type:'bye'}); disconnect(); toSetup(); }
+
+  async function joinRoom(code){
+    code=(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    const st=$('#joinStatus');
+    if(code.length!==5){ st.className='status err'; st.textContent='Room codes have 5 letters and numbers.'; return; }
+    if(net.mode!=='local') disconnect();
+    st.className='status'; st.textContent='Connecting…'; $('#joinBtn').disabled=true;
+    try{
+      await connect(code,'B'); net.mode='guest'; chip();
+      send({type:'hello'});
+      net.helloTimer=setTimeout(()=>{ disconnect(); $('#joinBtn').disabled=false; st.className='status err';
+        st.textContent=`No game found with code ${code}. Check the code on the other device.`; },6000);
+    } catch(e){
+      disconnect(); st.className='status err'; st.textContent='Couldn’t reach the online server. Check the internet connection.';
+    }
+    $('#joinBtn').disabled=false;
+  }
+
+  // setup: mode picker
+  $('#modes').addEventListener('click',e=>{ const b=e.target.closest('.mode'); if(!b) return; cfg.mode=b.dataset.v;
+    document.querySelectorAll('#modes .mode').forEach(m=>m.setAttribute('aria-pressed',m===b));
+    $('#startBtn').textContent = cfg.mode==='online' ? '🌐 Create a room' : '▶ Start the game';
+    $('#f2fRow').hidden = cfg.mode==='online'; if(cfg.mode==='online'){ $('#f2fBox').checked=false; document.body.classList.remove('f2f'); } });
+  $('#lobbyStart').onclick=()=>{ initAudio(); hostStart(); };
+  $('#lobbyCancel').onclick=()=>{ net.mode==='local' ? toSetup() : leaveRoom(); };
+  $('#joinLink').onclick=()=>{ initAudio(); $('#setup').classList.remove('open'); $('#join').classList.add('open'); $('#joinStatus').textContent=''; $('#joinCode').focus(); };
+  $('#joinCancel').onclick=()=>{ if(net.mode==='guest') disconnect(); $('#join').classList.remove('open'); $('#setup').classList.add('open'); };
+  $('#joinBtn').onclick=()=>{ initAudio(); joinRoom($('#joinCode').value); };
+  $('#joinCode').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#joinBtn').click(); });
+  window.addEventListener('pagehide',()=>{ if(net.mode!=='local') send({type:'bye'}); });
+
+  // opened from a QR code / shared link: ?room=CODE
+  const roomParam=new URLSearchParams(location.search).get('room');
+  if(roomParam){
+    history.replaceState(null,'',location.pathname);
+    $('#setup').classList.remove('open'); $('#join').classList.add('open'); $('#joinCode').value=roomParam.toUpperCase().slice(0,5);
+    joinRoom(roomParam);
+  }
 
   /* ---------- sound ---------- */
   function initAudio(){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); }catch(e){} }
