@@ -1,5 +1,7 @@
 # Maths Tug of War 🪢
 
+**▶ Play it now: https://math-tug-of-war-wheat.vercel.app**
+
 A fast, noisy, two-team maths game for primary classrooms. Both teams solve
 sums **at the same time**, each on their own keypad, and every right answer
 pulls the rope towards their side. No waiting for turns: the quicker, more
