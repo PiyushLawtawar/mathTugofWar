@@ -508,7 +508,14 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-of
     show();
     const id=setInterval(()=>{ n--; if(n<0){ clearInterval(id); ov.classList.remove('open'); go(); } else show(); },800);
   }
-  function go(){ state.live=true; renderClock(); if(net.mode!=='guest') tick(); }
+  function go(){ state.live=true; renderClock(); net.mode==='guest' ? guestTick() : tick(); }
+  // Two-device guest: count down locally so the clock never looks frozen during
+  // network hiccups; the host's time (in every 'state' message) always wins,
+  // and only the host ends the game.
+  function guestTick(){
+    clearInterval(timerId);
+    timerId=setInterval(()=>{ if(state.left>0){ state.left--; renderClock(); } },1000);
+  }
   function tick(){
     clearInterval(timerId);
     timerId=setInterval(()=>{
